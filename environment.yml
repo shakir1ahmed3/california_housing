@@ -11,3 +11,4 @@ dependencies:
   - pyyaml
   - seaborn
   - pip
+  - requests 
