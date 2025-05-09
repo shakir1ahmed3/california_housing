@@ -5,7 +5,9 @@ dependencies:
   - python
   - numpy
   - pandas
+  - scikit-learn
+  - matplotlib
+  - joblib
+  - pyyaml
+  - seaborn
   - pip
-  - pip:
-    - scikit-learn
-    - matplotlib
