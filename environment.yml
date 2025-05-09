@@ -1,0 +1,11 @@
+name: env_cal_housing
+channels:
+  - defaults
+dependencies:
+  - python
+  - numpy
+  - pandas
+  - pip
+  - pip:
+    - scikit-learn
+    - matplotlib
