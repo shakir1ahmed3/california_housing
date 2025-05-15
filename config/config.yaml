@@ -1,0 +1,5 @@
+data:
+  url: "https://github.com/ageron/data/raw/main/housing.tgz"
+  raw_path: "data/raw/housing.tgz"
+random_state: 42
+test_size: 0.2
