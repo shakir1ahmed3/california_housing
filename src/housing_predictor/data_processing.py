@@ -78,8 +78,10 @@ def binning_transform(X):
     return binned.reshape(-1,1)
 
 def ratio_transformer(X):
+    X = np.asarray(X)
     return (X[:, 0] / X[:, 1]).reshape(-1, 1)
-
+def ratio_name(function_transformer, feature_names_in):
+    return ["ratio"]  # feature names out
 def log_transformer(X):
     return np.log1p(X)
 # Custom transformer to compute KMeans-based RBF similarities.
@@ -95,6 +97,7 @@ class GeoSimilarityTransformer(BaseEstimator, TransformerMixin):
           - columns 0 and 1: standardized latitude and longitude
           - column 2: sample weight (median_house_value)
         """
+        X=np.asarray(X)
         coords = X[:, :2]
         # If available, use the third column as sample weights.
         sample_weights = X[:, 2] if X.shape[1] > 2 else None
@@ -114,13 +117,13 @@ class GeoSimilarityTransformer(BaseEstimator, TransformerMixin):
         Uses the trained cluster centers and returns RBF similarity features.
         The output is an array of shape (n_samples, n_clusters).
         """
+        X=np.asarray(X)
         coords = X[:, :2]
         return rbf_kernel(coords, self.cluster_centers_, gamma=self.gamma)
     
     def get_feature_names_out(self, input_features=None):
         return [f"Cluster {i} similarity" for i in range(self.n_clusters)]
-def ratio_name(function_transformer, feature_names_in):
-    return ["ratio"]  # feature names out
+
 def monkey_patch_get_signature_names_out():
     """Monkey patch some classes which did not handle get_feature_names_out()"""
     from sklearn.preprocessing import StandardScaler
@@ -148,7 +151,7 @@ def get_preprocessing_pipeline():
     ])
     cat_pipeline = make_pipeline(
         SimpleImputer(strategy="most_frequent"),
-        OneHotEncoder(handle_unknown="ignore")
+        OneHotEncoder(handle_unknown="ignore", sparse_output=False)
     )
 
     age_pipeline=Pipeline([
@@ -175,12 +178,15 @@ def get_preprocessing_pipeline():
         ("cat", cat_pipeline, ["ocean_proximity"]),
     ],
     remainder='drop')
+    
     return preprocessing
 def prepare_train_data(df, pipeline):
     """Fit the pipeline on the training data and transform it."""
     X = df.copy()
     y = df["median_house_value"].copy()
+
     X_prepared = pipeline.fit_transform(X)
+    
     return X_prepared, y
 
 def prepare_test_data(df, pipeline):
@@ -191,12 +197,13 @@ def prepare_test_data(df, pipeline):
     return X_prepared, y
 
 
+
 if __name__ == "__main__":
     from data_ingestion import load_housing_data, split_data
     from config import load_config
     config = load_config()
     housing = load_housing_data(config)
-    train_set, _ = split_data(housing, config)
+    _,train_set = split_data(housing, config)
     monkey_patch_get_signature_names_out()
     pipeline = get_preprocessing_pipeline()
     X_prepared, y = prepare_train_data(train_set, pipeline)

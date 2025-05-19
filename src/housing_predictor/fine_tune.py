@@ -15,74 +15,59 @@ from sklearn.base import BaseEstimator, TransformerMixin
 import numpy as np
 import pandas as pd
 
-class ColumnDropper(BaseEstimator, TransformerMixin):
+import numpy as np
+import pandas as pd
+from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.utils.validation import check_array
+from sklearn import set_config, config_context
+
+
+class FeatureDropper(BaseEstimator, TransformerMixin):
     """
-    Drops the specified columns from a pandas DataFrame or a numpy array
-    (if the feature names were captured during fit). If the features to drop
-    do not exist, it leaves the input unchanged.
+    Drop specified columns from a DataFrame or array.
+
+    Returns NumPy array by default unless `set_output(transform="pandas")` is used.
     """
-    
-    def __init__(self, columns_to_drop=None):
-        # Store the parameter as given (without modification) to allow proper cloning.
-        self.columns_to_drop = columns_to_drop
+    def __init__(self, drop_names):
+        self.drop_names = drop_names
 
     def fit(self, X, y=None):
-        # Process and store columns_to_drop in an internal attribute.
-        if self.columns_to_drop is None:
-            self.columns_to_drop_ = []
+        # Accept both DataFrame and ndarray
+        self._is_dataframe = isinstance(X, pd.DataFrame)
+
+        if self._is_dataframe:
+            self.feature_names_in_ = X.columns.to_numpy()
         else:
-            self.columns_to_drop_ = list(set(self.columns_to_drop))
-        
-        # Capture feature names if X is a DataFrame
-        if hasattr(X, "columns"):
-            self.feature_names_in_ = list(X.columns)
-        elif isinstance(X, np.ndarray):
-            self.n_features_in_ = X.shape[1]
-        else:
-            raise ValueError("ColumnDropper expects X to be a pandas DataFrame or a numpy array.")
+            X = check_array(X, ensure_2d=True, dtype=None, ensure_all_finite="allow-nan")
+            if not hasattr(self, "feature_names_in_"):
+                raise RuntimeError(
+                    "ColumnDropper requires feature_names_in_ to be set for array input."
+                )
+
+        self._orig_names = list(self.feature_names_in_)
+        self._keep_idx = [i for i, name in enumerate(self._orig_names) if name not in self.drop_names]
+        self._keep_names = [self._orig_names[i] for i in self._keep_idx]
         return self
 
-    def transform(self, X, y=None):
-        # If there are no columns to drop, simply return X.
-        if not self.columns_to_drop_:
-            return X
-
-        # If X is a numpy array and we have stored feature names,
-        # attempt to convert it to a DataFrame.
-        if isinstance(X, np.ndarray):
-            if hasattr(self, "feature_names_in_") and len(self.feature_names_in_) == X.shape[1]:
-                X = pd.DataFrame(X, columns=self.feature_names_in_)
-            else:
-                # If the number of features doesn't match, just do nothing.
-                return X
-
-        # At this point, X should be a DataFrame.
-        if hasattr(X, "drop") and hasattr(X, "columns"):
-            # Only attempt to drop columns that are actually present.
-            cols_to_actually_drop = [col for col in self.columns_to_drop_ if col in X.columns]
-            # If none of the intended drop columns exist, simply return the DataFrame unchanged.
-            if not cols_to_actually_drop:
-                return X
-            return X.drop(columns=cols_to_actually_drop)
+    def transform(self, X):
+        if self._is_dataframe:
+            X_out = X[self._keep_names]
         else:
-            # If X is neither a DataFrame nor convertible, return X unchanged.
-            return X
+            X = check_array(X, ensure_2d=True, dtype=None, ensure_all_finite="allow-nan")
+            X_out = X[:, self._keep_idx]
+
+        # Output configuration
+        if hasattr(self, '_output_config') and self._output_config.get("transform") == "pandas":
+            return pd.DataFrame(X_out, columns=self._keep_names)
+
+        return X_out
 
     def get_feature_names_out(self, input_features=None):
-        # Use provided input_features, or default to saved feature names.
-        if input_features is None:
-            if hasattr(self, 'feature_names_in_'):
-                input_features = self.feature_names_in_
-            else:
-                raise ValueError("input_features must be provided to get_feature_names_out if not available from fit.")
-        
-        # If no columns need to be dropped, return the input_features unchanged.
-        if not self.columns_to_drop_:
-            return np.array(input_features, dtype=object)
-        
-        # Remove only those features that are in the drop list.
-        columns_to_drop_set = set(self.columns_to_drop_)
-        return np.array([feat for feat in input_features if feat not in columns_to_drop_set], dtype=object)
+        return np.array(self._keep_names, dtype=object)
+
+    def set_output(self, *, transform=None):
+        self._output_config = {"transform": transform}
+        return self
 
 def tune_full_pipeline(df, search_type="grid"):
     """
@@ -103,11 +88,12 @@ def tune_full_pipeline(df, search_type="grid"):
     "cat__ocean_proximity_NEAR OCEAN",
     "cat__ocean_proximity_NEAR BAY",
     "cat__ocean_proximity_ISLAND"
-]
+    ]
+
     # Build the full pipeline, using the preprocessing and a RandomForestRegressor.
     full_pipeline = Pipeline([
-        ("preprocessing", preprocessing),
-         ("drop_cols", ColumnDropper(columns_to_drop=columns_to_drop)),
+        ("preprocessing", preprocessing.set_output(transform="pandas")),
+        ("drop",FeatureDropper(drop_names=columns_to_drop)),
         ("random_forest", RandomForestRegressor(random_state=42)),
     ])
     
